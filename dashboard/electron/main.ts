@@ -497,6 +497,11 @@ const store = new Store({
     'app.showNotifications': true,
     'app.stopServerOnQuit': true,
     'app.startMinimized': false,
+    /* Close-to-tray opt-out. Default true preserves the historical behavior
+       (closing the window hides the app to the tray). When false, closing
+       the last window is an explicit quit: window-all-closed routes through
+       app.quit() → gracefulShutdown. */
+    'app.closeToTrayEnabled': true,
     'app.updateChecksEnabled': true,
     'app.updateCheckIntervalMode': '7d',
     'app.updateCheckCustomHours': 24,
@@ -2576,13 +2581,18 @@ app.whenReady().then(async () => {
     }
   });
 
-  // Handle close-to-tray: hide window instead of quitting
+  // Handle close-to-tray: hide window instead of quitting.
+  // Opt-out: when app.closeToTrayEnabled is false, the window closes for
+  // real and window-all-closed quits the app.
   if (mainWindow) {
     mainWindow.on('close', (event) => {
       if (!isQuitting) {
-        event.preventDefault();
-        mainWindow?.hide();
-        trayManager.notifyWindowVisibilityChanged();
+        const closeToTray = (store.get('app.closeToTrayEnabled') as boolean) ?? true;
+        if (closeToTray) {
+          event.preventDefault();
+          mainWindow?.hide();
+          trayManager.notifyWindowVisibilityChanged();
+        }
       }
     });
 
@@ -2732,6 +2742,14 @@ app.on('before-quit', (event) => {
 });
 
 app.on('window-all-closed', () => {
-  // On Linux/Windows, don't quit when window is closed (tray is active)
-  // On macOS, standard behavior is to keep the app running in the dock
+  // Default (close-to-tray enabled): don't quit when the window is closed —
+  // on Linux/Windows the tray is active, on macOS the app stays in the dock.
+  // When the user has disabled close-to-tray (app.closeToTrayEnabled=false),
+  // closing the last window is an explicit quit: route through app.quit() so
+  // the before-quit handler runs the normal graceful shutdown (and stops the
+  // container per app.stopServerOnQuit).
+  const closeToTray = (store.get('app.closeToTrayEnabled') as boolean) ?? true;
+  if (!closeToTray) {
+    app.quit();
+  }
 });

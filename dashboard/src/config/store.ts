@@ -69,6 +69,12 @@ export interface ClientConfig {
     showNotifications: boolean;
     stopServerOnQuit: boolean;
     startMinimized: boolean;
+    /**
+     * When true (default), closing the window hides the app to the system
+     * tray instead of quitting. When false, closing the last window quits
+     * the app (graceful shutdown, incl. stopServerOnQuit handling).
+     */
+    closeToTrayEnabled: boolean;
     updateChecksEnabled: boolean;
     updateCheckIntervalMode: '24h' | '7d' | '28d' | 'custom';
     updateCheckCustomHours: number;
@@ -159,6 +165,7 @@ const DEFAULT_CONFIG: ClientConfig = {
     showNotifications: true,
     stopServerOnQuit: true,
     startMinimized: false,
+    closeToTrayEnabled: true,
     updateChecksEnabled: true,
     updateCheckIntervalMode: '7d',
     updateCheckCustomHours: 24,
