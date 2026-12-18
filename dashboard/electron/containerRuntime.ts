@@ -29,7 +29,7 @@ export interface ContainerRuntime {
   /** Which runtime was detected */
   kind: ContainerRuntimeKind;
   /** Binary name to use for CLI commands ('docker' or 'podman') */
-  bin: string;
+  bin: ContainerRuntimeKind;
   /** Display name for UI labels */
   displayName: string;
 }
@@ -411,9 +411,35 @@ export async function getContainerRuntime(): Promise<ContainerRuntime | null> {
  * Get the runtime binary name. Returns 'docker' as default fallback
  * (commands will fail with a clear error if Docker isn't installed).
  */
-export async function getRuntimeBin(): Promise<string> {
+export async function getRuntimeBin(): Promise<ContainerRuntimeKind> {
   const runtime = await getContainerRuntime();
   return runtime?.bin ?? 'docker';
+}
+
+/**
+ * Build the POSIX shell one-liner executed by the crash-resilient container
+ * sentinel (spawned via `setsid sh -c` from main.ts). The script waits for the
+ * parent Electron PID to exit, then stops the app's container.
+ *
+ * The primary runtime binary is tried first; if that fails (binary missing, or
+ * the daemon stopped between detection and app exit) the *other* runtime binary
+ * is tried as a fallback, so the container is still reaped when the detection
+ * result is stale. Errors are suppressed and the script always exits 0.
+ *
+ * Exported (and parameterised) so the command construction can be unit-tested
+ * without spawning Electron.
+ */
+export function buildSentinelStopScript(
+  pid: number,
+  containerName: string,
+  primaryBin: ContainerRuntimeKind,
+): string {
+  const fallbackBin: ContainerRuntimeKind = primaryBin === 'podman' ? 'docker' : 'podman';
+  return [
+    `while kill -0 ${pid} 2>/dev/null; do sleep 2; done;`,
+    `${primaryBin} stop --time 10 ${containerName} 2>/dev/null ||`,
+    `${fallbackBin} stop --time 10 ${containerName} 2>/dev/null || true`,
+  ].join(' ');
 }
 
 /**
