@@ -46,6 +46,7 @@ import {
   resetDetection,
   getRuntimePathAdditions,
   getDetectionResult,
+  buildSentinelStopScript,
 } from '../containerRuntime.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -341,5 +342,41 @@ describe('[GH158] getDetectionResult in-flight de-duplication', () => {
     resetDetection();
     await getDetectionResult();
     expect(countProbe('docker', 'version')).toBe(2);
+  });
+});
+
+// ─── Podman-exit fix: sentinel stop-script construction ────────────────────
+//
+// The crash-resilient sentinel (main.ts) used to hardcode the `docker` binary,
+// so on Podman-only hosts `docker stop` never ran and the container kept
+// running after the app exited. buildSentinelStopScript() must use the
+// detected runtime as the primary binary and keep the other runtime as a
+// fallback. Real-shell execution of the script is covered in
+// sentinelScript.test.ts.
+
+describe('[Podman-exit-fix] buildSentinelStopScript', () => {
+  it('waits for the parent PID to die before stopping the container', () => {
+    const script = buildSentinelStopScript(4242, 'transcriptionsuite-container', 'podman');
+    expect(script).toContain('kill -0 4242');
+    expect(script).toContain('transcriptionsuite-container');
+  });
+
+  it('podman primary: tries podman first, docker as fallback', () => {
+    const script = buildSentinelStopScript(4242, 'c', 'podman');
+    expect(script).toContain('podman stop --time 10 c');
+    expect(script).toContain('docker stop --time 10 c');
+    expect(script.indexOf('podman stop')).toBeLessThan(script.indexOf('docker stop'));
+  });
+
+  it('docker primary: tries docker first, podman as fallback', () => {
+    const script = buildSentinelStopScript(4242, 'c', 'docker');
+    expect(script).toContain('docker stop --time 10 c');
+    expect(script).toContain('podman stop --time 10 c');
+    expect(script.indexOf('docker stop')).toBeLessThan(script.indexOf('podman stop'));
+  });
+
+  it('always exits 0 (fallback chain ends with `|| true`)', () => {
+    const script = buildSentinelStopScript(4242, 'c', 'podman');
+    expect(script.trimEnd().endsWith('|| true')).toBe(true);
   });
 });

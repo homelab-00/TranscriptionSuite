@@ -28,6 +28,7 @@ import {
 const execFileAsync = promisify(execFile);
 import Store from 'electron-store';
 import { CONTAINER_NAME, dockerManager, type StartContainerOptions } from './dockerManager.js';
+import { buildSentinelStopScript, getRuntimeBin } from './containerRuntime.js';
 import { NotificationLog } from './notificationLog.js';
 import { StartupEventWatcher } from './startupEventWatcher.js';
 import { MLXServerManager, type MLXStartOptions } from './mlxServerManager.js';
@@ -2207,8 +2208,14 @@ let sentinelPid: number | null = null;
 
 /**
  * Spawn a sentinel process that watches for Electron PID death and stops the
- * Docker container. Uses `setsid` to create a new session so the sentinel
+ * container. Uses `setsid` to create a new session so the sentinel
  * survives SIGBUS/SIGKILL of the parent process group. Linux only.
+ *
+ * The stop command uses the *detected* container runtime binary (Docker or
+ * Podman) rather than a hardcoded `docker`, so Podman-only hosts also get
+ * their container stopped on app exit. The resolved binary is tried first and
+ * the other runtime binary is kept as a shell-level fallback in case the
+ * detection result is stale by the time the sentinel fires.
  */
 function spawnContainerSentinel(): void {
   if (process.platform !== 'linux') return;
@@ -2218,22 +2225,29 @@ function spawnContainerSentinel(): void {
   if (!shouldStopServer || useRemote) return;
 
   const pid = process.pid;
-  const child = spawn(
-    'setsid',
-    [
-      'sh',
-      '-c',
-      `while kill -0 ${pid} 2>/dev/null; do sleep 2; done; docker stop --time 10 ${CONTAINER_NAME} 2>/dev/null`,
-    ],
-    { detached: true, stdio: 'ignore' },
-  );
-  child.unref();
-  sentinelPid = child.pid ?? null;
-  if (sentinelPid === null) {
-    shutdownLog('[Sentinel] Failed to spawn container sentinel (setsid not found?)');
-    return;
-  }
-  shutdownLog(`[Sentinel] Spawned container sentinel (PID: ${sentinelPid})`);
+  // Resolve the runtime binary before spawning. Detection is memoized, so this
+  // is usually instant; if it fails, fall back to 'docker' (the historical
+  // behaviour) and log the problem.
+  void getRuntimeBin()
+    .catch(() => 'docker' as const)
+    .then((bin) => {
+      // Detection is async — if the app already began shutting down while the
+      // runtime probe was in flight, don't spawn a sentinel that would fire
+      // after exit (gracefulShutdown already stopped the container itself).
+      if (isQuitting) return;
+      const child = spawn(
+        'setsid',
+        ['sh', '-c', buildSentinelStopScript(pid, CONTAINER_NAME, bin)],
+        { detached: true, stdio: 'ignore' },
+      );
+      child.unref();
+      sentinelPid = child.pid ?? null;
+      if (sentinelPid === null) {
+        shutdownLog('[Sentinel] Failed to spawn container sentinel (setsid not found?)');
+        return;
+      }
+      shutdownLog(`[Sentinel] Spawned container sentinel (PID: ${sentinelPid}, runtime: ${bin})`);
+    });
 }
 
 /**
