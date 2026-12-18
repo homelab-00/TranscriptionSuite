@@ -188,6 +188,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     showNotifications: true,
     stopServerOnQuit: true,
     startMinimized: false,
+    closeToTrayEnabled: true,
     updateChecksEnabled: true,
     updateCheckIntervalMode: '7d',
     updateCheckCustomHours: 24,
@@ -429,6 +430,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   (cfg['app.showNotifications'] as boolean) ?? prev.showNotifications,
                 stopServerOnQuit: (cfg['app.stopServerOnQuit'] as boolean) ?? prev.stopServerOnQuit,
                 startMinimized: (cfg['app.startMinimized'] as boolean) ?? prev.startMinimized,
+                closeToTrayEnabled:
+                  (cfg['app.closeToTrayEnabled'] as boolean) ?? prev.closeToTrayEnabled,
                 updateChecksEnabled:
                   (cfg['app.updateChecksEnabled'] as boolean) ?? prev.updateChecksEnabled,
                 updateCheckIntervalMode:
@@ -554,6 +557,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         ['app.showNotifications', appSettings.showNotifications],
         ['app.stopServerOnQuit', appSettings.stopServerOnQuit],
         ['app.startMinimized', appSettings.startMinimized],
+        ['app.closeToTrayEnabled', appSettings.closeToTrayEnabled],
         ['app.updateChecksEnabled', appSettings.updateChecksEnabled],
         ['app.updateCheckIntervalMode', appSettings.updateCheckIntervalMode],
         ['app.updateCheckCustomHours', appSettings.updateCheckCustomHours],
@@ -939,6 +943,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             setIsDirty(true);
           }}
           label="Start minimized to system tray"
+        />
+        <AppleSwitch
+          checked={appSettings.closeToTrayEnabled}
+          onChange={(v) => {
+            setAppSettings((prev) => ({ ...prev, closeToTrayEnabled: v }));
+            setIsDirty(true);
+          }}
+          label="Close to system tray"
+          description="When enabled, closing the window hides the app to the system tray instead of quitting. Disable to quit the app (and stop the server) when the window is closed."
         />
       </Section>
       <Section title="Appearance">

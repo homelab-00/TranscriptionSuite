@@ -3039,6 +3039,7 @@ on Linux). Settings are managed through the **Settings** modal in the UI.
 | `app.showNotifications` | `true` | Show desktop notifications |
 | `app.stopServerOnQuit` | `true` | Stop Docker container when quitting the app |
 | `app.startMinimized` | `false` | Start minimised to system tray |
+| `app.closeToTrayEnabled` | `true` | Closing the window hides the app to the system tray; set `false` to quit the app when the window is closed |
 | `app.updateChecksEnabled` | `false` | Enable opt-in update checking |
 | `app.updateCheckIntervalMode` | `24h` | Check interval: `24h`, `7d`, `28d`, or `custom` |
 | `app.updateCheckCustomHours` | `24` | Custom interval in hours (when mode is `custom`) |
